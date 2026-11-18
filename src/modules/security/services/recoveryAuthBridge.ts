@@ -1,5 +1,6 @@
 import {
   installAndVerifyRecoveryAuthSession,
+  RECOVERY_MODE,
   signOutSupabaseAuth,
   SUPABASE_URL,
   type RecoveryAuthSessionTokens,
@@ -9,6 +10,7 @@ const RECOVERY_AUTH_SESSION_URL = `${SUPABASE_URL}/recovery-auth/v1/session`;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export async function signInRecoverySupabaseAuth(managedUserId: string, accessCode: string) {
+  if (!RECOVERY_MODE) throw new Error("RECOVERY_AUTH_DISABLED_IN_CLOUD");
   const cleanManagedUserId = managedUserId.trim();
   const cleanAccessCode = accessCode.trim();
   if (!cleanManagedUserId || cleanManagedUserId.length > 160

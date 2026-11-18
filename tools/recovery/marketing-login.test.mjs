@@ -69,6 +69,7 @@ function scenario({ id = 'tezzei', marketing = true, denyMarketing = false,
     async signOut() { events.push('auth:signOut'); authSession = null; },
   } };
   const globals = {
+    RECOVERY_MODE: true,
     window: { setTimeout, clearTimeout, sessionStorage: { removeItem() { events.push('hub:clearStorage'); } } },
     AbortController, Event, console: { error() {}, log() {} },
     SUPABASE_URL: origin, readString: (value) => typeof value === 'string' && value ? value : undefined,
@@ -117,11 +118,12 @@ function scenario({ id = 'tezzei', marketing = true, denyMarketing = false,
     },
   };
   const recovery = moduleSource(read('src/modules/security/services/recoveryAuthBridge.ts'), {
-    './supabaseClient': { ...auth, SUPABASE_URL: origin },
+    './supabaseClient': { ...auth, SUPABASE_URL: origin, RECOVERY_MODE: true },
   }, transport);
   const bridge = moduleSource(read('src/modules/marketing/marketingSessionBridge.ts'), {
     '../security/services/supabaseClient': {
       SUPABASE_URL: origin,
+      RECOVERY_MODE: true,
       getFreshSupabaseAccessToken: async () => authSession?.access_token,
       SupabaseAuthSessionRequiredError: class extends Error {},
       readSupabaseRestError: async (response) => response.json(),
@@ -129,7 +131,7 @@ function scenario({ id = 'tezzei', marketing = true, denyMarketing = false,
   }, transport);
   const marketingService = moduleSource(functions('src/modules/marketing/marketingService.ts', [
     'startMarketingSession', 'endMarketingSession',
-  ]), {}, { ...bridge, MarketingRemoteError: class extends Error {} });
+  ]), {}, { ...bridge, RECOVERY_MODE: true, MarketingRemoteError: class extends Error {} });
   const app = {
     ...globals, ...recovery, ...auth, ...marketingService,
     password: code, managedUsers: [], marketingSessionToken: null,

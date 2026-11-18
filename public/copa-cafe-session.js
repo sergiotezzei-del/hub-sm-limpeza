@@ -1,11 +1,11 @@
 (() => {
-  const recovery = window.__HUB_RECOVERY_SUPABASE__;
-  if (recovery?.mode !== 'recovery' || recovery?.url !== window.location.origin || recovery?.schema !== 'recovery_api' || !recovery?.anonKey) {
-    throw new Error('RECOVERY_CONFIG_REJECTED: configuração da Copa/Café inválida.');
+  const cloud = window.__HUB_SUPABASE__;
+  if (cloud?.mode !== 'cloud' || cloud?.url !== 'https://dtdepfpkyiqtnsjztjit.supabase.co' || cloud?.schema !== 'public' || !cloud?.anonKey) {
+    throw new Error('CLOUD_CONFIG_REJECTED: configuração da Copa/Café inválida.');
   }
-  const SUPABASE_URL = recovery.url;
-  const SUPABASE_KEY = recovery.anonKey;
-  const SUPABASE_SCHEMA = recovery.schema;
+  const SUPABASE_URL = cloud.url;
+  const SUPABASE_KEY = cloud.anonKey;
+  const SUPABASE_SCHEMA = cloud.schema;
   const SESSION_KEY = 'hub-copa-cafe-session-v1';
 
   function parseStored() {
@@ -27,9 +27,9 @@
     sessionStorage.removeItem(SESSION_KEY);
   }
 
-  function readRecoveryAccessToken() {
+  function readCloudAccessToken() {
     try {
-      const stored = JSON.parse(localStorage.getItem(recovery.authStorageKey) || '{}');
+      const stored = JSON.parse(localStorage.getItem(cloud.authStorageKey) || '{}');
       return typeof stored?.access_token === 'string' && stored.access_token ? stored.access_token : '';
     } catch {
       return '';
@@ -37,7 +37,7 @@
   }
 
   async function request(path, options = {}) {
-    const accessToken = readRecoveryAccessToken();
+    const accessToken = readCloudAccessToken();
     const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
       ...options,
       headers: {

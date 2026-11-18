@@ -11,11 +11,12 @@ import { MarketingFeature, type MarketingSummary } from "./modules/marketing/Mar
 import { MarketingSessionKeepalive } from "./modules/marketing/MarketingSessionKeepalive";
 import { endMarketingSession, startMarketingSession } from "./modules/marketing/marketingService";
 import { GuardShiftPanel, GuardSyncDiagnosticPanel } from "./modules/security/components/GuardShift";
+import { signInAdminSupabaseAuth, signInGuardSupabaseAuth } from "./modules/security/services/guardAuthBridge";
 import { signInRecoverySupabaseAuth } from "./modules/security/services/recoveryAuthBridge";
 import { loadGuardPaymentData, saveGuardPaymentProfile, saveGuardPaymentRecords, updateGuardPaymentRecordStatus } from "./modules/security/services/paymentService";
 import { DEFAULT_GUARD_ROUND_POINTS, DEFAULT_GUARD_ROUND_SCHEDULES, loadGuardRoundReport } from "./modules/security/services/roundService";
 import { loadGuardMonitoringEntries } from "./modules/security/services/shiftService";
-import { signOutSupabaseAuth } from "./modules/security/services/supabaseClient";
+import { RECOVERY_MODE, signOutSupabaseAuth } from "./modules/security/services/supabaseClient";
 import { createBlankVehicleDraft, loadVehicleRecords, normalizeVehiclePlate, saveVehicleRecord, vehicleToDraft } from "./modules/security/services/vehicleService";
 import { deleteManagedUserRemote, getManagedUserRemoteLoginErrorMessage, isManagedUsersRemoteProtectedError, loadManagedUsersRemote, loginManagedUserRemoteByAccessCode, saveManagedUserRemote, syncLocalManagedUsersToCloud } from "./modules/users/services/managedUserService";
 import type { GuardPaymentLoadState, GuardPaymentProfile, GuardPaymentRecord, GuardPaymentStatus } from "./modules/security/types/payment.types";
@@ -348,7 +349,7 @@ const allUserPermissions = permissionOptions.map((permission) => permission.id);
 const RECOVERY_ADMIN_USER_ID = "recovery-ui-test";
 
 function isLocalRecoveryAdmin(userId: unknown) {
-  return userId === "tezzei" || userId === RECOVERY_ADMIN_USER_ID;
+  return userId === "tezzei" || (RECOVERY_MODE && userId === RECOVERY_ADMIN_USER_ID);
 }
 
 const defaultCreatedAt = "2026-01-01T00:00:00.000Z";
@@ -875,18 +876,35 @@ function App() {
       return;
     }
 
+    if (!RECOVERY_MODE && user.id === RECOVERY_ADMIN_USER_ID) {
+      setLoginError("Este usuário está disponível somente no ambiente local de recuperação.");
+      return;
+    }
+
     const activeElement = document.activeElement;
     if (activeElement instanceof HTMLElement) activeElement.blur();
 
     try {
-      await signInRecoverySupabaseAuth(user.id, cleanPassword);
+      if (RECOVERY_MODE) {
+        await signInRecoverySupabaseAuth(user.id, cleanPassword);
+      } else {
+        // The hosted project binds admin/guards to existing Supabase Auth users.
+        // Other HUB profiles use the existing business RPC/session contracts.
+        const authStatus = user.linkedGuardId
+          ? await signInGuardSupabaseAuth(user.linkedGuardId, cleanPassword)
+          : user.id === "tezzei"
+          ? await signInAdminSupabaseAuth(cleanPassword)
+          : null;
+        if (authStatus && !authStatus.ok) throw new Error("CLOUD_AUTH_LOGIN_FAILED");
+        if (!authStatus) await signOutSupabaseAuth();
+      }
     } catch {
       await signOutSupabaseAuth();
-      setLoginError("Não foi possível criar a sessão segura de recuperação.");
+      setLoginError("Não foi possível criar a sessão segura online. Confira seu acesso e tente novamente.");
       return;
     }
 
-    if (user.id === "tezzei" || user.id === "recovery-ui-test") {
+    if (isLocalRecoveryAdmin(user.id)) {
       void refreshManagedUsersFromCloud({ showNotice: false });
     }
 
@@ -6479,6 +6497,7 @@ function getInitialSession(): SavedSession {
     if (!storedSession) return fallback;
     const parsed = JSON.parse(storedSession) as SavedSession;
     if (!parsed.currentUser) return fallback;
+    if (!RECOVERY_MODE && parsed.currentUser === RECOVERY_ADMIN_USER_ID) return fallback;
     if (hasMasterMapPageUrl() && isLocalRecoveryAdmin(parsed.currentUser)) {
       return { ...parsed, view: "master-map", previewEmployeeId: null, selectedGuardName: null };
     }

@@ -1,7 +1,7 @@
-const CACHE_NAME = "hub-santa-maria-v24-email-badge-preview";
+const CACHE_NAME = "hub-santa-maria-v25-direct-supabase-cloud";
 const MARKETING_PUSH_CACHE = "hub-marketing-push-state";
 const LAST_MARKETING_PUSH_KEY = "/__hub_last_marketing_push";
-const MARKETING_PUSH_ENDPOINT = null;
+const MARKETING_PUSH_ENDPOINT = "https://dtdepfpkyiqtnsjztjit.supabase.co/functions/v1/marketing-public-push";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",

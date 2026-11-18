@@ -1,4 +1,6 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import { createCloudSupabaseConfig } from "./cloud-supabase-config.mjs";
+import { cloudDependencyPolicy } from "./build/cloud-dependency-policy.mjs";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -103,45 +105,40 @@ const xyflowDependencyAliases = [
   replacement: packageDir(packageName, xyflowReactDir),
 }));
 
-const recoveryGatewayProxy = {
-  "/auth/v1": { target: "http://127.0.0.1:18000", changeOrigin: false },
-  "/rest/v1": { target: "http://127.0.0.1:18000", changeOrigin: false },
-  "/recovery-auth": { target: "http://127.0.0.1:18000", changeOrigin: false },
-  "/recovery-marketing": { target: "http://127.0.0.1:18000", changeOrigin: false },
-};
-
-export default defineConfig({
-  server: {
-    host: "127.0.0.1",
-    port: 15173,
-    strictPort: true,
-    proxy: recoveryGatewayProxy,
-  },
-  preview: {
-    host: "127.0.0.1",
-    port: 15173,
-    strictPort: true,
-    proxy: recoveryGatewayProxy,
-  },
-  resolve: {
-    preserveSymlinks: true,
-    alias: [
-      { find: /^react$/, replacement: join(reactDir, "index.js") },
-      { find: /^react\/jsx-runtime$/, replacement: join(reactDir, "jsx-runtime.js") },
-      { find: /^react\/jsx-dev-runtime$/, replacement: join(reactDir, "jsx-dev-runtime.js") },
-      { find: /^react-dom\/client$/, replacement: join(reactDomDir, "client.js") },
-      { find: /^scheduler$/, replacement: join(schedulerDir, "index.js") },
-      { find: /^fast-equals$/, replacement: packageDir("fast-equals", tiptapReactDir) },
-      { find: /^linkifyjs$/, replacement: packageDir("linkifyjs", tiptapExtensionLinkDir) },
-      ...supabaseDependencyAliases,
-      ...xyflowDependencyAliases,
-      ...tiptapDependencyAliases,
-      ...prosemirrorDependencyAliases,
-    ],
-  },
-  optimizeDeps: {
-    esbuildOptions: {
+export default defineConfig(({ mode }) => {
+  const cloudConfig = createCloudSupabaseConfig(loadEnv(mode, process.cwd(), "VITE_"));
+  return {
+    plugins: [cloudDependencyPolicy(), {
+      name: "hub-cloud-public-config",
+      transformIndexHtml: {
+        order: "pre",
+        handler: () => [{
+          tag: "script",
+          children: `window.__HUB_SUPABASE__ = Object.freeze(${JSON.stringify(cloudConfig).replace(/</g, "\\u003c")});`,
+          injectTo: "head-prepend",
+        }],
+      },
+    }],
+    resolve: {
       preserveSymlinks: true,
+      alias: [
+        { find: /^react$/, replacement: join(reactDir, "index.js") },
+        { find: /^react\/jsx-runtime$/, replacement: join(reactDir, "jsx-runtime.js") },
+        { find: /^react\/jsx-dev-runtime$/, replacement: join(reactDir, "jsx-dev-runtime.js") },
+        { find: /^react-dom\/client$/, replacement: join(reactDomDir, "client.js") },
+        { find: /^scheduler$/, replacement: join(schedulerDir, "index.js") },
+        { find: /^fast-equals$/, replacement: packageDir("fast-equals", tiptapReactDir) },
+        { find: /^linkifyjs$/, replacement: packageDir("linkifyjs", tiptapExtensionLinkDir) },
+        ...supabaseDependencyAliases,
+        ...xyflowDependencyAliases,
+        ...tiptapDependencyAliases,
+        ...prosemirrorDependencyAliases,
+      ],
     },
-  },
+    optimizeDeps: {
+      esbuildOptions: {
+        preserveSymlinks: true,
+      },
+    },
+  };
 });

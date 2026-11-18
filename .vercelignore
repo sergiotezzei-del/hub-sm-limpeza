@@ -6,7 +6,6 @@ dist/
 dist.*/
 *.bak*
 .worktrees/
-api/
 supabase/
 tools/
 fase0b/

@@ -264,6 +264,7 @@ function worker() {
   const shown = [];
   const messages = [];
   const deleted = [];
+  const requests = [];
   const client = { postMessage: (message) => messages.push(message), focus: async () => undefined, navigate: async () => undefined };
   vm.runInNewContext(workerSource, {
     self: {
@@ -272,11 +273,12 @@ function worker() {
       registration: { showNotification: async (...args) => shown.push(args) },
       clients: { matchAll: async () => [client], claim: async () => undefined },
     },
-    caches: { keys: async () => ["hub-santa-maria-v21", "hub-santa-maria-v24-email-badge-preview", "hub-marketing-push-state"], delete: async (key) => deleted.push(key), open: async () => ({ put: async () => undefined }) },
+    caches: { keys: async () => ["hub-santa-maria-v21", "hub-santa-maria-v24-email-badge-preview", "hub-santa-maria-v25-direct-supabase-cloud", "hub-marketing-push-state"], delete: async (key) => deleted.push(key), open: async () => ({ put: async () => undefined }) },
+    fetch: async (url, init) => { requests.push({ url, ...init }); return new Response(null, { status: 204 }); },
     Response,
   });
   return {
-    writes, shown, messages, deleted,
+    writes, shown, messages, deleted, requests,
     dispatch: async (type, fields) => {
       let completion;
       handlers.get(type)({ ...fields, waitUntil: (promise) => { completion = promise; } });
@@ -306,6 +308,18 @@ test("ativação limpa badge legado, remove shell antigo e solicita recálculo",
   const sw = worker();
   await sw.dispatch("activate");
   assert.deepEqual(sw.writes, [0]);
-  assert.deepEqual(sw.deleted, ["hub-santa-maria-v21"]);
+  assert.deepEqual(sw.deleted, ["hub-santa-maria-v21", "hub-santa-maria-v24-email-badge-preview"]);
   assert.equal(sw.messages[0].type, "hub:refresh-alert-badge");
+});
+
+test("confirmação de push usa a Edge Function cloud e preserva recálculo do badge", async () => {
+  const sw = worker();
+  await sw.dispatch("notificationclick", {
+    notification: { data: { url: "/", ackToken: "synthetic-ack" }, close() {} },
+  });
+  assert.equal(sw.requests.length, 1);
+  assert.equal(sw.requests[0].url, "https://dtdepfpkyiqtnsjztjit.supabase.co/functions/v1/marketing-public-push");
+  assert.deepEqual(JSON.parse(sw.requests[0].body), { action: "ack", ackToken: "synthetic-ack" });
+  assert.equal(sw.messages[0].type, "hub:refresh-alert-badge");
+  assert.deepEqual(sw.writes, []);
 });
