@@ -203,6 +203,7 @@
 
 .hub-alert-done-button:disabled,
 .hub-alert-save-button:disabled,
+.hub-alert-cancel-edit:disabled,
 .hub-alert-rules-list button:disabled {
   cursor: wait;
   opacity: 0.58;
@@ -352,6 +353,15 @@
   color: #fff;
 }
 
+.hub-alert-form[data-editing-rule-id] .hub-alert-time-field {
+  display: none;
+}
+
+.hub-alert-rules-list .hub-alert-rule-actions button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .hub-alert-rules-list {
   margin-top: 18px;
 }
@@ -374,11 +384,17 @@
   gap: 3px;
 }
 
+.hub-alert-rules-list article > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .hub-alert-rules-list article small {
   opacity: 0.66;
 }
 
-.hub-alert-rules-list button {
+.hub-alert-rules-list button,
+.hub-alert-cancel-edit {
   padding: 7px 10px;
   border: 1px solid rgba(15, 23, 42, 0.16);
   border-radius: 9px;

@@ -75,7 +75,7 @@ function ensureCreateTimeField(
   refreshRules: () => Promise<void>,
 ) {
   const form = document.querySelector<HTMLFormElement>(".hub-alert-form");
-  if (!form || form.querySelector(".hub-alert-time-field")) return;
+  if (!form || form.dataset.editingRuleId || form.querySelector(".hub-alert-time-field")) return;
 
   const label = document.createElement("label");
   label.className = "hub-alert-time-field";
@@ -92,6 +92,7 @@ function ensureCreateTimeField(
   else form.appendChild(label);
 
   form.addEventListener("submit", () => {
+    if (form.dataset.editingRuleId) return;
     const selectedTime = normalizeTime(input.value);
     if (!selectedTime) return;
 

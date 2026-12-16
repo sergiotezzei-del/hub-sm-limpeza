@@ -83,11 +83,7 @@ export async function loadAlertDataset(): Promise<HubAlertDataset> {
 
 export async function createAlertRule(input: CreateAlertRuleInput, actorName: string): Promise<HubAlertRule> {
   const payload = {
-    title: input.title.trim(),
-    description: input.description?.trim() || null,
-    recurrence_type: input.recurrenceType,
-    weekdays: input.recurrenceType === "weekly" ? [...new Set(input.weekdays ?? [])].sort((a, b) => a - b) : [],
-    anchor_date: input.recurrenceType === "weekly" ? null : input.anchorDate || null,
+    ...ruleInputPayload(input),
     created_by_name: actorName,
   };
 
@@ -104,6 +100,31 @@ export async function createAlertRule(input: CreateAlertRuleInput, actorName: st
   const row = rows[0];
   if (!row) throw new Error("ALERT_RULE_CREATE_EMPTY_RESPONSE");
   return mapRule(row);
+}
+
+export async function updateAlertRule(ruleId: string, input: CreateAlertRuleInput): Promise<HubAlertRule> {
+  if (!ruleId.trim()) throw new Error("ALERT_RULE_ID_REQUIRED");
+  const response = await authenticatedSupabaseFetch(
+    createRestUrl("hub_alert_rules", { id: `eq.${ruleId}`, select: RULE_SELECT }),
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify(ruleInputPayload(input)),
+    },
+  );
+  const rows = await readRowsOrThrow<AlertRuleRow>(response, "update-alert-rule");
+  if (rows.length !== 1 || rows[0].id !== ruleId) throw new Error("ALERT_RULE_UPDATE_EMPTY_OR_INVALID_RESPONSE");
+  return mapRule(rows[0]);
+}
+
+function ruleInputPayload(input: CreateAlertRuleInput) {
+  return {
+    title: input.title.trim(),
+    description: input.description?.trim() || null,
+    recurrence_type: input.recurrenceType,
+    weekdays: input.recurrenceType === "weekly" ? [...new Set(input.weekdays ?? [])].sort((a, b) => a - b) : [],
+    anchor_date: input.recurrenceType === "weekly" ? null : input.anchorDate || null,
+  };
 }
 
 export async function setAlertRuleActive(ruleId: string, active: boolean) {
