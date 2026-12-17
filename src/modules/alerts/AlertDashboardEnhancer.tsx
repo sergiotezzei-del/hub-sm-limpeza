@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   completeAlertOccurrence,
@@ -8,6 +8,7 @@ import {
   HubAlertRule,
   loadAlertDataset,
   setAlertRuleActive,
+  updateAlertRule,
   type AlertRecurrenceType,
 } from "./alertService";
 import { completeAlertTask, loadAlertTasks, type AlertTask } from "./alertTaskService";
@@ -112,6 +113,8 @@ function AlertDashboardPanel() {
   const [message, setMessage] = useState("");
   const [managerOpen, setManagerOpen] = useState(false);
   const [draft, setDraft] = useState<RuleDraft>(EMPTY_DRAFT);
+  const [editingId, setEditingId] = useState("");
+  const ruleFormRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [markingKey, setMarkingKey] = useState("");
   const [togglingId, setTogglingId] = useState("");
@@ -312,8 +315,38 @@ function AlertDashboardPanel() {
     }
   }
 
+  function editRule(rule: HubAlertRule) {
+    if (saving || togglingId || deletingId) return;
+    setEditingId(rule.id);
+    setDraft({
+      title: rule.title,
+      description: rule.description ?? "",
+      recurrenceType: rule.recurrenceType,
+      weekdays: [...rule.weekdays],
+      anchorDate: rule.anchorDate ?? "",
+      monthlyDay: String(Number(rule.anchorDate?.slice(8, 10) || 20)),
+    });
+    setMessage("");
+    ruleFormRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    ruleFormRef.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus({ preventScroll: true });
+  }
+
+  function cancelEditing() {
+    if (saving) return;
+    setEditingId("");
+    setDraft(EMPTY_DRAFT);
+    setMessage("");
+  }
+
+  function closeManager() {
+    if (saving) return;
+    if (editingId) cancelEditing();
+    setManagerOpen(false);
+  }
+
   async function saveRule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || togglingId || deletingId) return;
     const title = draft.title.trim();
     if (!title) {
       setMessage("Informe o nome do alerta.");
@@ -340,25 +373,32 @@ function AlertDashboardPanel() {
       const anchorDate = draft.recurrenceType === "monthly"
         ? `2000-01-${String(Number(draft.monthlyDay)).padStart(2, "0")}`
         : draft.anchorDate;
-      const created = await createAlertRule({
+      const input = {
         title,
         description: draft.description,
         recurrenceType: draft.recurrenceType,
         weekdays: draft.weekdays,
         anchorDate,
-      }, ACTOR_NAME);
-      setRules((current) => [...current, created]);
+      };
+      if (editingId) {
+        const updated = await updateAlertRule(editingId, input);
+        setRules((current) => current.map((rule) => rule.id === updated.id ? updated : rule));
+      } else {
+        const created = await createAlertRule(input, ACTOR_NAME);
+        setRules((current) => [...current, created]);
+      }
+      setEditingId("");
       setDraft(EMPTY_DRAFT);
-      setMessage("Alerta criado.");
+      setMessage(editingId ? "Alerta atualizado." : "Alerta criado.");
     } catch {
-      setMessage("Não foi possível criar o alerta.");
+      setMessage(editingId ? "Não foi possível salvar as alterações. Os dados foram mantidos para tentar novamente." : "Não foi possível criar o alerta.");
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleRule(rule: HubAlertRule) {
-    if (togglingId || deletingId) return;
+    if (saving || togglingId || deletingId) return;
     setTogglingId(rule.id);
     setMessage("");
     try {
@@ -373,7 +413,7 @@ function AlertDashboardPanel() {
   }
 
   async function removeRule(rule: HubAlertRule) {
-    if (togglingId || deletingId) return;
+    if (saving || togglingId || deletingId || editingId === rule.id) return;
     if (!window.confirm(`Excluir o alerta “${rule.title}”? O histórico de marcações desta rotina também será removido.`)) return;
     setDeletingId(rule.id);
     setMessage("");
@@ -454,7 +494,7 @@ function AlertDashboardPanel() {
         <button className="hub-alert-create-button" type="button" onClick={() => setManagerOpen(true)}>+ Criar alerta</button>
       </header>
 
-      {message && <p className="hub-alert-message" role="status">{message}</p>}
+      {!managerOpen && message && <p className="hub-alert-message" role="status">{message}</p>}
 
       {!loading && totalPending === 0 && (
         <article className="hub-alert-empty">
@@ -587,15 +627,16 @@ function AlertDashboardPanel() {
       <button className="hub-alert-manage-link" type="button" onClick={() => setManagerOpen(true)}>Gerenciar alertas</button>
 
       {managerOpen && createPortal(
-        <div className="hub-alert-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setManagerOpen(false); }}>
+        <div className="hub-alert-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeManager(); }}>
           <section className="hub-alert-modal" role="dialog" aria-modal="true" aria-labelledby="hub-alert-manager-title">
             <header className="hub-alert-modal-head">
               <div>
                 <p className="hub-alert-kicker">CONFIGURAÇÃO</p>
                 <h2 id="hub-alert-manager-title">Alertas recorrentes</h2>
               </div>
-              <button type="button" className="hub-alert-close-button" onClick={() => setManagerOpen(false)} aria-label="Fechar">×</button>
+              <button type="button" className="hub-alert-close-button" disabled={saving} onClick={closeManager} aria-label="Fechar">×</button>
             </header>
+            {message && <p className="hub-alert-message" role="status">{message}</p>}
 
             <section className="hub-email-config">
     <div className="hub-email-config-head">
@@ -635,18 +676,19 @@ function AlertDashboardPanel() {
     {emailInbox?.lastError && <p className="hub-email-config-error">{emailInbox.lastError}</p>}
   </section>
 
-  <form className="hub-alert-form" onSubmit={saveRule}>
+  <form className="hub-alert-form" ref={ruleFormRef} data-editing-rule-id={editingId || undefined} onSubmit={saveRule}>
+              {editingId && <strong>Editando alerta</strong>}
               <label>
                 Nome da rotina
-                <input type="text" value={draft.title} placeholder="Ex.: Fechamento da fatura do cartão" onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+                <input type="text" disabled={saving} value={draft.title} placeholder="Ex.: Fechamento da fatura do cartão" onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
               </label>
               <label>
                 Observação <small>(opcional)</small>
-                <input type="text" value={draft.description} placeholder="O que precisa ser feito" onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+                <input type="text" disabled={saving} value={draft.description} placeholder="O que precisa ser feito" onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
               </label>
               <label>
                 Frequência
-                <select value={draft.recurrenceType} onChange={(event) => setDraft({ ...draft, recurrenceType: event.target.value as AlertRecurrenceType, weekdays: [], anchorDate: "" })}>
+                <select disabled={saving} value={draft.recurrenceType} onChange={(event) => setDraft({ ...draft, recurrenceType: event.target.value as AlertRecurrenceType, weekdays: [], anchorDate: "" })}>
                   <option value="weekly">Dias da semana</option>
                   <option value="biweekly">A cada 2 semanas</option>
                   <option value="monthly">Uma vez por mês</option>
@@ -664,6 +706,7 @@ function AlertDashboardPanel() {
                         <label className={checked ? "selected" : ""} key={weekday.value} title={weekday.label}>
                           <input
                             type="checkbox"
+                            disabled={saving}
                             checked={checked}
                             onChange={() => setDraft((current) => ({
                               ...current,
@@ -683,7 +726,7 @@ function AlertDashboardPanel() {
               {draft.recurrenceType === "monthly" && (
                 <label>
                   Dia do mês
-                  <input type="number" min="1" max="31" value={draft.monthlyDay} onChange={(event) => setDraft({ ...draft, monthlyDay: event.target.value })} />
+                  <input type="number" disabled={saving} min="1" max="31" value={draft.monthlyDay} onChange={(event) => setDraft({ ...draft, monthlyDay: event.target.value })} />
                   <small>O HUB repetirá todo mês nesse dia. Se escolher 29, 30 ou 31 e o mês for menor, usará o último dia daquele mês.</small>
                 </label>
               )}
@@ -691,12 +734,13 @@ function AlertDashboardPanel() {
               {(draft.recurrenceType === "biweekly" || draft.recurrenceType === "once") && (
                 <label>
                   {draft.recurrenceType === "biweekly" ? "Primeira data da rotina" : "Data"}
-                  <input type="date" value={draft.anchorDate} onChange={(event) => setDraft({ ...draft, anchorDate: event.target.value })} />
+                  <input type="date" disabled={saving} value={draft.anchorDate} onChange={(event) => setDraft({ ...draft, anchorDate: event.target.value })} />
                   {draft.recurrenceType === "biweekly" && <small>O HUB repetirá automaticamente a cada 14 dias a partir desta data.</small>}
                 </label>
               )}
 
-              <button className="hub-alert-save-button" type="submit" disabled={saving}>{saving ? "Salvando..." : "Salvar alerta"}</button>
+              <button className="hub-alert-save-button" type="submit" disabled={Boolean(saving || togglingId || deletingId)}>{saving ? "Salvando..." : editingId ? "Salvar alterações" : "Salvar alerta"}</button>
+              {editingId && <button className="hub-alert-cancel-edit" type="button" disabled={saving} onClick={cancelEditing}>Cancelar edição</button>}
             </form>
 
             <section className="hub-alert-rules-list">
@@ -709,10 +753,11 @@ function AlertDashboardPanel() {
                     <small>{formatRuleSchedule(rule)}</small>
                   </div>
                   <div className="hub-alert-rule-actions">
-                    <button type="button" disabled={Boolean(togglingId || deletingId)} onClick={() => { void toggleRule(rule); }}>
+                    <button type="button" disabled={Boolean(saving || togglingId || deletingId)} onClick={() => editRule(rule)} aria-label={`Editar alerta ${rule.title}`}>Editar</button>
+                    <button type="button" disabled={Boolean(saving || togglingId || deletingId)} onClick={() => { void toggleRule(rule); }}>
                       {togglingId === rule.id ? "Salvando..." : rule.active ? "Pausar" : "Ativar"}
                     </button>
-                    <button className="hub-alert-delete-rule" type="button" disabled={Boolean(togglingId || deletingId)} onClick={() => { void removeRule(rule); }}>
+                    <button className="hub-alert-delete-rule" type="button" disabled={Boolean(saving || togglingId || deletingId || editingId === rule.id)} onClick={() => { void removeRule(rule); }}>
                       {deletingId === rule.id ? "Excluindo..." : "Excluir"}
                     </button>
                   </div>

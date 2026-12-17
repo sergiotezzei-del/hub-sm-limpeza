@@ -1,5 +1,7 @@
 import {
+  publicSupabaseFetch,
   authenticatedSupabaseFetch,
+  RECOVERY_MODE,
   SUPABASE_URL,
   supabaseConfigured,
 } from "../security/services/supabaseClient";
@@ -42,7 +44,8 @@ async function rpc<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await authenticatedSupabaseFetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    const transport = RECOVERY_MODE ? authenticatedSupabaseFetch : publicSupabaseFetch;
+    const response = await transport(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
       method: "POST",
       signal: controller.signal,
       headers: {

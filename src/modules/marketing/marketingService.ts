@@ -1,10 +1,6 @@
-import { authenticatedSupabaseFetch, SUPABASE_URL, supabaseConfigured } from "../security/services/supabaseClient";
+import { authenticatedSupabaseFetch, publicSupabaseFetch, RECOVERY_MODE, sessionAwareSupabaseFetch, SUPABASE_URL, supabaseConfigured } from "../security/services/supabaseClient";
 import { DEFAULT_MARKETING_CAPTURE_WINDOWS, type MarketingOccupiedCaptureSlot, type MarketingScheduleConfig } from "./marketingConfig";
-import {
-  endRecoveryMarketingSession,
-  refreshRecoveryMarketingSession,
-  startRecoveryMarketingSession,
-} from "./marketingSessionBridge";
+import { endRecoveryMarketingSession, refreshRecoveryMarketingSession, startRecoveryMarketingSession } from "./marketingSessionBridge";
 
 export type MarketingRole = "admin" | "marketing" | "sales_manager";
 export type MarketingRequestStatus =
@@ -247,7 +243,11 @@ export class MarketingRemoteError extends Error {
 }
 
 export async function startMarketingSession(accessCode: string): Promise<MarketingSession> {
-  const session = await startRecoveryMarketingSession(accessCode);
+  const session = RECOVERY_MODE
+    ? await startRecoveryMarketingSession(accessCode)
+    : (await rpc<Array<{ session_token: string; user_id: string; expires_at: string }>>(
+      "marketing_start_session", { p_access_code: accessCode }, true,
+    ))?.[0];
   if (!session?.session_token || !session.user_id) {
     throw new MarketingRemoteError(403, "MARKETING_ACCESS_DENIED");
   }
@@ -260,12 +260,14 @@ export async function startMarketingSession(accessCode: string): Promise<Marketi
 
 export async function endMarketingSession(sessionToken: string) {
   if (!sessionToken) return;
-  await endRecoveryMarketingSession(sessionToken);
+  if (RECOVERY_MODE) await endRecoveryMarketingSession(sessionToken);
+  else await rpc<unknown>("marketing_end_session", { p_session_token: sessionToken });
 }
 
 export async function refreshMarketingSession(sessionToken: string) {
   if (!sessionToken) throw new MarketingRemoteError(401, "MARKETING_SESSION_REQUIRED");
-  await refreshRecoveryMarketingSession(sessionToken);
+  if (RECOVERY_MODE) await refreshRecoveryMarketingSession(sessionToken);
+  else await rpc<unknown>("marketing_refresh_session", { p_session_token: sessionToken });
 }
 
 export async function getMarketingDashboard(sessionToken: string): Promise<MarketingDashboard> {
@@ -557,12 +559,13 @@ function toIsoOrNull(value?: string) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-async function rpc<T>(name: string, body: Record<string, unknown>): Promise<T> {
+async function rpc<T>(name: string, body: Record<string, unknown>, sessionAware = false): Promise<T> {
   if (!supabaseConfigured) throw new MarketingRemoteError(0, "Supabase não configurado.");
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await authenticatedSupabaseFetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    const transport = RECOVERY_MODE ? authenticatedSupabaseFetch : sessionAware ? sessionAwareSupabaseFetch : publicSupabaseFetch;
+    const response = await transport(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
       method: "POST",
       signal: controller.signal,
       headers: {

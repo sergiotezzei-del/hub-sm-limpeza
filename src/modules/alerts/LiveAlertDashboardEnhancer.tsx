@@ -23,6 +23,9 @@ export function LiveAlertDashboardEnhancer() {
     let cancelled = false;
 
     const checkItems = async () => {
+      // Remounting the dashboard would discard the alert edit draft, including
+      // edits retained after a failed save. Resume polling when editing ends.
+      if (document.querySelector(".hub-alert-form[data-editing-rule-id]")) return;
       const nextDate = getLocalDateKey();
       if (nextDate !== knownDate.current) {
         knownDate.current = nextDate;
@@ -37,7 +40,7 @@ export function LiveAlertDashboardEnhancer() {
           loadAttentionEvents(),
           loadAuditorioDashboard().catch(() => null),
         ]);
-        if (cancelled) return;
+        if (cancelled || document.querySelector(".hub-alert-form[data-editing-rule-id]")) return;
 
         const nextItems = stableItems([
           ...tasks.map((task) => ({

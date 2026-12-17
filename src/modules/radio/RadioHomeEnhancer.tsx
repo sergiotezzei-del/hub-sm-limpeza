@@ -1,3 +1,4 @@
+import { RECOVERY_MODE } from "../security/services/supabaseClient";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { authenticatedSupabaseFetch, SUPABASE_URL } from "../security/services/supabaseClient";
@@ -383,7 +384,7 @@ function isTezzeiAdminSession() {
     const raw = window.sessionStorage.getItem(HUB_SESSION_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw) as { currentUser?: unknown };
-    return parsed.currentUser === "tezzei" || parsed.currentUser === "recovery-ui-test";
+    return parsed.currentUser === "tezzei" || (RECOVERY_MODE && parsed.currentUser === "recovery-ui-test");
   } catch {
     return false;
   }

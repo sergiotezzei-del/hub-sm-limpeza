@@ -1,12 +1,12 @@
 (() => {
-  const recovery = window.__HUB_RECOVERY_SUPABASE__;
-  if (recovery?.mode !== 'recovery' || recovery?.url !== window.location.origin || recovery?.schema !== 'recovery_api' || !recovery?.anonKey) {
-    throw new Error('RECOVERY_CONFIG_REJECTED: configuração do estoque de água inválida.');
+  const cloud = window.__HUB_SUPABASE__;
+  if (cloud?.mode !== 'cloud' || cloud?.url !== 'https://dtdepfpkyiqtnsjztjit.supabase.co' || cloud?.schema !== 'public' || !cloud?.anonKey) {
+    throw new Error('CLOUD_CONFIG_REJECTED: configuração do estoque de água inválida.');
   }
-  const SUPABASE_URL = recovery.url;
-  const SUPABASE_KEY = recovery.anonKey;
-  const SUPABASE_SCHEMA = recovery.schema;
-  const AUTH_KEY = recovery.authStorageKey;
+  const SUPABASE_URL = cloud.url;
+  const SUPABASE_KEY = cloud.anonKey;
+  const SUPABASE_SCHEMA = cloud.schema;
+  const AUTH_KEY = cloud.authStorageKey;
   const SESSION_KEY = 'hub-sm-active-session';
   const PAGE_ID = 'water-stock-check-page';
   const USER_CACHE_KEY = 'hub-water-stock-user';

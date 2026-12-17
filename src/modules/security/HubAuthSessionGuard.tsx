@@ -1,8 +1,11 @@
 import { useEffect } from "react";
 import { getSupabaseClient } from "./services/supabaseClient";
+import type { GuardId } from "../../types";
+import { getAdminSupabaseUserBinding, getGuardSupabaseUserBinding } from "./services/guardSupabaseConfig";
 import { HUB_ACTIVE_SESSION_KEY } from "./services/hubSessionRecovery";
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
+const GUARD_IDS = new Set<GuardId>(["carlos-clemente", "salomao"]);
 type SavedHubSession = {
   currentUser?: string | null;
 };
@@ -14,8 +17,13 @@ export function HubAuthSessionGuard() {
 
     const validate = async () => {
       if (cancelled || checking) return;
-      const expectedManagedUserId = readSavedCurrentUser();
-      if (!expectedManagedUserId) return;
+      const currentUser = readSavedCurrentUser();
+      const expectedUserId = currentUser === "tezzei"
+        ? getAdminSupabaseUserBinding().userId
+        : currentUser && GUARD_IDS.has(currentUser as GuardId)
+        ? getGuardSupabaseUserBinding(currentUser as GuardId).userId
+        : undefined;
+      if (!expectedUserId) return;
 
       checking = true;
       try {
@@ -25,14 +33,14 @@ export function HubAuthSessionGuard() {
         const { data, error } = await supabase.auth.getSession();
         if (cancelled) return;
 
-        if (!error && sessionMatchesManagedUser(data.session?.user, expectedManagedUserId)) return;
+        if (!error && data.session?.user.id === expectedUserId) return;
 
         // Try to recover an expired access token from the persisted refresh token.
         // A temporary/missing cloud session must not erase the valid local HUB
         // session or trigger a reload/login loop.
         const refreshed = await supabase.auth.refreshSession();
         if (cancelled) return;
-        if (!refreshed.error && sessionMatchesManagedUser(refreshed.data.session?.user, expectedManagedUserId)) return;
+        if (!refreshed.error && refreshed.data.session?.user.id === expectedUserId) return;
       } catch {
         // Network/auth refresh failures are surfaced by protected modules when
         // needed, but the main HUB session remains stable.
@@ -60,10 +68,6 @@ export function HubAuthSessionGuard() {
   }, []);
 
   return null;
-}
-
-function sessionMatchesManagedUser(user: { app_metadata?: Record<string, unknown> } | null | undefined, managedUserId: string) {
-  return user?.app_metadata?.managed_user_id === managedUserId;
 }
 
 function readSavedCurrentUser() {

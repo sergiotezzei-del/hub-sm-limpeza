@@ -26,11 +26,11 @@
   async function getConfig() {
     if (configPromise) return configPromise;
     configPromise = (async () => {
-      const recovery = window.__HUB_RECOVERY_SUPABASE__;
-      if (recovery?.mode !== 'recovery' || recovery?.url !== window.location.origin || recovery?.schema !== 'recovery_api' || !recovery?.anonKey) {
-        throw new Error('RECOVERY_CONFIG_REJECTED: configuração de permissões de foto inválida.');
+      const cloud = window.__HUB_SUPABASE__;
+      if (cloud?.mode !== 'cloud' || cloud?.url !== 'https://dtdepfpkyiqtnsjztjit.supabase.co' || cloud?.schema !== 'public' || !cloud?.anonKey) {
+        throw new Error('CLOUD_CONFIG_REJECTED: configuração de permissões de foto inválida.');
       }
-      return { url: recovery.url, key: recovery.anonKey, schema: recovery.schema };
+      return { url: cloud.url, key: cloud.anonKey, schema: cloud.schema };
     })();
     return configPromise;
   }
@@ -39,8 +39,8 @@
     const { url, key, schema } = await getConfig();
     let accessToken = '';
     try {
-      const recovery = window.__HUB_RECOVERY_SUPABASE__;
-      const stored = JSON.parse(localStorage.getItem(recovery.authStorageKey) || '{}');
+      const cloud = window.__HUB_SUPABASE__;
+      const stored = JSON.parse(localStorage.getItem(cloud.authStorageKey) || '{}');
       accessToken = typeof stored?.access_token === 'string' ? stored.access_token : '';
     } catch {
       accessToken = '';

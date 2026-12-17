@@ -1,3 +1,4 @@
+import { RECOVERY_MODE } from "./supabaseClient";
 import type { GuardId } from "../../../types";
 import {
   GuardShiftDuplicateActiveError,
@@ -101,7 +102,7 @@ export async function loadGuardShiftState(input: {
   nextShift: GuardScheduleShift | null;
 }): Promise<GuardShiftState> {
   const binding = getGuardSupabaseUserBinding(input.guardLocalId);
-  const guardId = getStoredSupabaseSessionSnapshot().userId ?? binding.userId;
+  const guardId = RECOVERY_MODE ? getStoredSupabaseSessionSnapshot().userId ?? binding.userId : binding.userId;
   const localSession = input.todayShift ? getOrCreateLocalTodaySession(input.guardLocalId, input.guardName, input.todayShift, guardId) : null;
   const remoteReady = isGuardRemoteSyncReady(guardId);
   const syncMessages = getSyncSetupMessages(input.guardName, binding, Boolean(input.todayShift), remoteReady);
@@ -143,7 +144,7 @@ export async function activateGuardShift(input: {
   if (!input.todayShift) throw new GuardShiftNoTodayError();
 
   const binding = getGuardSupabaseUserBinding(input.guardLocalId);
-  const guardId = getStoredSupabaseSessionSnapshot().userId ?? binding.userId;
+  const guardId = RECOVERY_MODE ? getStoredSupabaseSessionSnapshot().userId ?? binding.userId : binding.userId;
   const currentSession = getOrCreateLocalTodaySession(input.guardLocalId, input.guardName, input.todayShift, guardId);
   ensureNoLocalActiveDuplicate(input.guardLocalId, currentSession.id);
 
@@ -184,7 +185,9 @@ export async function endGuardShift(input: {
   location: GuardShiftLocation;
 }): Promise<GuardShiftActionResult> {
   const binding = getGuardSupabaseUserBinding(input.guardLocalId);
-  const guardId = getStoredSupabaseSessionSnapshot().userId ?? input.session.guardId ?? binding.userId;
+  const guardId = RECOVERY_MODE
+    ? getStoredSupabaseSessionSnapshot().userId ?? input.session.guardId ?? binding.userId
+    : binding.userId;
 
   if (isGuardRemoteSyncReady(guardId) && guardId && input.session.syncStatus === "supabase") {
     try {
@@ -423,7 +426,9 @@ export async function loadGuardMonitoringEntries(): Promise<GuardMonitoringLoadS
 }
 
 export function getGuardSupabaseUserId(guardLocalId: GuardId) {
-  return getStoredSupabaseSessionSnapshot().userId ?? getGuardSupabaseUserBinding(guardLocalId).userId;
+  return RECOVERY_MODE
+    ? getStoredSupabaseSessionSnapshot().userId ?? getGuardSupabaseUserBinding(guardLocalId).userId
+    : getGuardSupabaseUserBinding(guardLocalId).userId;
 }
 
 function isGuardRemoteSyncReady(guardId?: string) {
@@ -776,7 +781,7 @@ function getOrCreateLocalTodaySession(guardLocalId: GuardId, guardName: string, 
   ));
 
   if (existing) {
-    const canBindCurrentAuth = Boolean(guardId && existing.syncStatus !== "supabase");
+    const canBindCurrentAuth = Boolean(RECOVERY_MODE && guardId && existing.syncStatus !== "supabase");
     return { ...existing, guardId: canBindCurrentAuth ? guardId : existing.guardId ?? guardId };
   }
 

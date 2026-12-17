@@ -3,66 +3,52 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/auth/v1/:path*",
-      "destination": "https://tezzei.tail78d990.ts.net/auth/v1/:path*"
+      "source": "/chamados",
+      "destination": "/"
     },
     {
-      "source": "/rest/v1/:path*",
-      "destination": "https://tezzei.tail78d990.ts.net/rest/v1/:path*"
+      "source": "/chamados/",
+      "destination": "/"
     },
     {
-      "source": "/recovery-auth/:path*",
-      "destination": "https://tezzei.tail78d990.ts.net/recovery-auth/:path*"
+      "source": "/marketing/pedido",
+      "destination": "/"
     },
     {
-      "source": "/recovery-marketing/:path*",
-      "destination": "https://tezzei.tail78d990.ts.net/recovery-marketing/:path*"
-    },
-    { "source": "/chamados", "destination": "/" },
-    { "source": "/chamados/", "destination": "/" },
-    { "source": "/marketing/pedido", "destination": "/" },
-    { "source": "/marketing/pedido/", "destination": "/" },
-    { "source": "/marketing/notificacoes", "destination": "/" },
-    { "source": "/marketing/notificacoes/", "destination": "/" },
-    { "source": "/auditorio", "destination": "/" },
-    { "source": "/auditorio/", "destination": "/" },
-    { "source": "/auditorio/consulta", "destination": "/" },
-    { "source": "/auditorio/consulta/", "destination": "/" },
-    { "source": "/radio", "destination": "/" },
-    { "source": "/radio/", "destination": "/" }
-  ],
-  "headers": [
-    {
-      "source": "/auth/v1/:path*",
-      "headers": [
-        { "key": "Cache-Control", "value": "private, no-store, max-age=0" },
-        { "key": "CDN-Cache-Control", "value": "no-store" },
-        { "key": "Vercel-CDN-Cache-Control", "value": "no-store" }
-      ]
+      "source": "/marketing/pedido/",
+      "destination": "/"
     },
     {
-      "source": "/rest/v1/:path*",
-      "headers": [
-        { "key": "Cache-Control", "value": "private, no-store, max-age=0" },
-        { "key": "CDN-Cache-Control", "value": "no-store" },
-        { "key": "Vercel-CDN-Cache-Control", "value": "no-store" }
-      ]
+      "source": "/marketing/notificacoes",
+      "destination": "/"
     },
     {
-      "source": "/recovery-auth/:path*",
-      "headers": [
-        { "key": "Cache-Control", "value": "private, no-store, max-age=0" },
-        { "key": "CDN-Cache-Control", "value": "no-store" },
-        { "key": "Vercel-CDN-Cache-Control", "value": "no-store" }
-      ]
+      "source": "/marketing/notificacoes/",
+      "destination": "/"
     },
     {
-      "source": "/recovery-marketing/:path*",
-      "headers": [
-        { "key": "Cache-Control", "value": "private, no-store, max-age=0" },
-        { "key": "CDN-Cache-Control", "value": "no-store" },
-        { "key": "Vercel-CDN-Cache-Control", "value": "no-store" }
-      ]
+      "source": "/auditorio",
+      "destination": "/"
+    },
+    {
+      "source": "/auditorio/",
+      "destination": "/"
+    },
+    {
+      "source": "/auditorio/consulta",
+      "destination": "/"
+    },
+    {
+      "source": "/auditorio/consulta/",
+      "destination": "/"
+    },
+    {
+      "source": "/radio",
+      "destination": "/"
+    },
+    {
+      "source": "/radio/",
+      "destination": "/"
     }
   ]
 }

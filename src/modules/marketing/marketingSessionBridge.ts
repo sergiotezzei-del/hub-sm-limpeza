@@ -1,5 +1,6 @@
 import {
   getFreshSupabaseAccessToken,
+  RECOVERY_MODE,
   readSupabaseRestError,
   SUPABASE_URL,
   SupabaseAuthSessionRequiredError,
@@ -28,6 +29,7 @@ export async function endRecoveryMarketingSession(sessionToken: string) {
 }
 
 async function request<T>(method: "POST" | "DELETE", path: string, body: Record<string, string>): Promise<T> {
+  if (!RECOVERY_MODE) throw new Error("RECOVERY_MARKETING_DISABLED_IN_CLOUD");
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {

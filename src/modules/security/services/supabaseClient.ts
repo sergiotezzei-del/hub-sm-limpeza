@@ -1,34 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createCloudSupabaseConfig } from "../../../../cloud-supabase-config.mjs";
 
-const RECOVERY_DB_SCHEMA = "recovery_api";
-const RECOVERY_FRONTEND_ORIGINS = new Set([
-  "http://127.0.0.1:15173",
-  "https://hubsantamariatem.vercel.app",
-  "https://hub-santamariatem-git-recover-11cfa4-sergiotezzei-dels-projects.vercel.app",
-]);
-const frontendOrigin = typeof window === "undefined" ? "" : window.location.origin;
-const configuredSchema = (import.meta.env.VITE_DB_SCHEMA ?? "").trim();
-const configuredPublicKey = (import.meta.env.VITE_DB_PUBLIC_KEY ?? "").trim();
+const cloudConfig = createCloudSupabaseConfig(import.meta.env);
 
-if (!RECOVERY_FRONTEND_ORIGINS.has(frontendOrigin)) {
-  throw new Error("RECOVERY_CONFIG_REJECTED: origem do frontend recovery não autorizada.");
-}
-if (configuredSchema !== RECOVERY_DB_SCHEMA) {
-  throw new Error("RECOVERY_CONFIG_REJECTED: VITE_DB_SCHEMA deve ser recovery_api.");
-}
-if (!configuredPublicKey) {
-  throw new Error("RECOVERY_CONFIG_REJECTED: VITE_DB_PUBLIC_KEY ausente.");
-}
-assertFrontendKeyIsNotPrivileged(configuredPublicKey);
-
-export const RECOVERY_MODE = true;
-export const SUPABASE_URL = frontendOrigin;
-export const SUPABASE_SCHEMA = RECOVERY_DB_SCHEMA;
-export const SUPABASE_PUBLIC_KEY = configuredPublicKey;
+// Existing integration guards remain useful in the separate local recovery.
+export const RECOVERY_MODE: boolean = false;
+export const SUPABASE_URL = cloudConfig.url;
+export const SUPABASE_SCHEMA = cloudConfig.schema;
+export const SUPABASE_PUBLIC_KEY = cloudConfig.anonKey;
 export const SUPABASE_KEY_HEADER = ["api", "key"].join("");
 export const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLIC_KEY);
 
-let clientPromise: Promise<SupabaseClient<any, "recovery_api"> | null> | null = null;
+let clientPromise: Promise<SupabaseClient | null> | null = null;
 let activeSessionSnapshot: SupabaseSessionSnapshot = {};
 let freshAccessTokenPromise: Promise<string | undefined> | null = null;
 
@@ -247,6 +230,7 @@ export async function installAndVerifyRecoveryAuthSession(
   tokens: RecoveryAuthSessionTokens,
   managedUserId: string,
 ) {
+  if (!RECOVERY_MODE) throw new Error("RECOVERY_AUTH_DISABLED_IN_CLOUD");
   const accessToken = readString(tokens.access_token);
   const refreshToken = readString(tokens.refresh_token);
   const expectedManagedUserId = managedUserId.trim();
@@ -319,26 +303,6 @@ function assertSupabaseRestRequest(input: RequestInfo | URL) {
   const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!SUPABASE_URL || !requestUrl.startsWith(`${SUPABASE_URL}/rest/v1/`)) {
     throw new Error("SUPABASE_REST_URL_REQUIRED");
-  }
-}
-
-function assertFrontendKeyIsNotPrivileged(key: string) {
-  if (key.startsWith("sb_secret_")) {
-    throw new Error("RECOVERY_CONFIG_REJECTED: chave privilegiada nao pode ser usada no frontend.");
-  }
-
-  if (!key.startsWith("eyJ")) return;
-  try {
-    const encodedPayload = key.split(".")[1];
-    if (!encodedPayload || typeof atob !== "function") return;
-    const normalized = encodedPayload.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-    const claims = JSON.parse(atob(padded)) as { role?: unknown };
-    if (claims.role === "service_role") {
-      throw new Error("RECOVERY_CONFIG_REJECTED: service_role nao pode ser usada no frontend.");
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith("RECOVERY_CONFIG_REJECTED:")) throw error;
   }
 }
 
