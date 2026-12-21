@@ -54,6 +54,76 @@
   cursor: pointer;
 }
 
+.google-calendar-week-summary {
+  color: #475569;
+}
+
+.google-calendar-day-strip .google-calendar-week-toggle {
+  display: inline;
+  padding: 0 2px;
+  color: #1d4ed8;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.google-calendar-week-error {
+  color: #b45309;
+}
+
+.google-calendar-week-list {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: #f8fbff;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.google-calendar-week-list > strong {
+  color: #334155;
+  font-size: 0.85rem;
+}
+
+.google-calendar-week-item {
+  display: grid;
+  grid-template-columns: minmax(114px, auto) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.google-calendar-week-item-date,
+.google-calendar-week-item-details {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+
+.google-calendar-week-item-date strong,
+.google-calendar-week-item-details strong {
+  color: #334155;
+}
+
+.google-calendar-week-item-date span,
+.google-calendar-week-item-details small {
+  color: #64748b;
+}
+
+.google-calendar-week-item > a {
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
 .google-calendar-alert-card {
   border-color: #bfdbfe !important;
   background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
@@ -292,6 +362,11 @@
   .google-calendar-day-strip small {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+
+  .google-calendar-week-item {
+    grid-template-columns: 1fr;
+    gap: 7px;
   }
 
   .google-calendar-modal {
