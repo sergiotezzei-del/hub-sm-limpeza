@@ -2,8 +2,14 @@
   order: -10000 !important;
 }
 
-.hub-alert-cards > .google-calendar-alert-card {
+/* A lista aberta por "Exibir" deve ficar logo após a faixa da Agenda,
+   antes dos demais alertas, inclusive quando houver muitos atrasados. */
+.hub-alert-cards > .google-calendar-week-list {
   order: -9999 !important;
+}
+
+.hub-alert-cards > .google-calendar-alert-card {
+  order: -9998 !important;
 }
 
 .hub-cleaning-activity-heading {
