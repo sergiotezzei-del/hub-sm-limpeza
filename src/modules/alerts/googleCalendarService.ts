@@ -80,6 +80,13 @@ export async function loadGoogleCalendarDay(date = getTodayIso()) {
   return googleCalendarRequest<GoogleCalendarDay>(`/api/google-calendar?action=events&date=${encodeURIComponent(date)}`);
 }
 
+// Consulta somente os dias restantes da semana; a API limita o intervalo a sete dias.
+export async function loadGoogleCalendarRange(startDate: string, endDate: string) {
+  return googleCalendarRequest<GoogleCalendarDay>(
+    `/api/google-calendar?action=events&date=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`,
+  );
+}
+
 export function readGoogleCalendarCallback() {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
