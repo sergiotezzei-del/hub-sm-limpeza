@@ -59,6 +59,7 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
   const [weekEvents, setWeekEvents] = useState<GoogleCalendarEvent[]>([]);
   const [weekExpanded, setWeekExpanded] = useState(false);
   const [weekError, setWeekError] = useState(false);
+  const [reconnectRequired, setReconnectRequired] = useState(false);
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [clientId, setClientId] = useState("");
@@ -95,13 +96,14 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
             setEvents(calendar.today);
             setWeekEvents(calendar.week);
             setWeekError(calendar.weekFailed);
+            setReconnectRequired(false);
             setWeekExpanded(false);
             setLoading(false);
           }
           return;
         } catch (error) {
           clearGoogleCalendarCallbackFromUrl();
-          if (active) setMessage(getErrorMessage(error));
+          if (active) handleCalendarError(error);
         }
       }
 
@@ -115,10 +117,11 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
             setEvents(calendar.today);
             setWeekEvents(calendar.week);
             setWeekError(calendar.weekFailed);
+            setReconnectRequired(false);
           }
         }
       } catch (error) {
-        if (active) setMessage(getErrorMessage(error));
+        if (active) handleCalendarError(error);
       } finally {
         if (active) setLoading(false);
       }
@@ -152,6 +155,7 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
         setEvents([]);
         setWeekEvents([]);
         setWeekError(false);
+        setReconnectRequired(false);
         setWeekExpanded(false);
         return;
       }
@@ -159,12 +163,24 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
       setEvents(calendar.today);
       setWeekEvents(calendar.week);
       setWeekError(calendar.weekFailed);
+      setReconnectRequired(false);
       if (calendar.week.length === 0) setWeekExpanded(false);
     } catch (error) {
-      setMessage(getErrorMessage(error));
+      handleCalendarError(error);
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleCalendarError(error: unknown) {
+    if (error instanceof GoogleCalendarApiError && error.code === "google_reconnect_required") {
+      setReconnectRequired(true);
+      setEvents([]);
+      setWeekEvents([]);
+      setWeekError(false);
+      setWeekExpanded(false);
+    }
+    setMessage(getErrorMessage(error));
   }
 
   async function saveAndConnect(event: FormEvent<HTMLFormElement>) {
@@ -211,6 +227,7 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
       setWeekEvents([]);
       setWeekExpanded(false);
       setWeekError(false);
+      setReconnectRequired(false);
       setMessage("Agenda Google desconectada.");
     } catch (error) {
       setMessage(getErrorMessage(error));
@@ -220,9 +237,9 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
   }
 
   const chip = (
-    <button className={`google-calendar-chip ${status.connected ? "is-connected" : ""}`} type="button" onClick={() => setSettingsOpen(true)}>
+    <button className={`google-calendar-chip ${status.connected && !reconnectRequired ? "is-connected" : ""}`} type="button" onClick={() => setSettingsOpen(true)}>
       <span aria-hidden="true">📅</span>
-      <span>{loading ? "Agenda..." : status.connected ? "Agenda Google" : status.configured ? "Conectar Agenda" : "Configurar Agenda"}</span>
+      <span>{reconnectRequired ? "Reconectar Agenda" : loading ? "Agenda..." : status.connected ? "Agenda Google" : status.configured ? "Conectar Agenda" : "Configurar Agenda"}</span>
     </button>
   );
 
@@ -233,24 +250,34 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
           <span>📅</span>
           <strong>Google Agenda</strong>
           <small>
-            <span>{loading ? "Atualizando..." : visibleEvents.length === 0 ? "Nenhum compromisso restante hoje" : `${visibleEvents.length} compromisso(s) restante(s) hoje`}</span>
-            {!loading && upcomingWeekEvents.length > 0 && (
-              <span className="google-calendar-week-summary">
-                {" · Você tem mais compromissos durante a semana "}
-                <button
-                  type="button"
-                  className="google-calendar-week-toggle"
-                  aria-expanded={weekExpanded}
-                  aria-controls="google-calendar-week-list"
-                  onClick={() => setWeekExpanded((current) => !current)}
-                >
-                  {weekExpanded ? "Ocultar" : "Exibir"}
-                </button>
-              </span>
+            {reconnectRequired ? (
+              <span>Autorização expirada. Reconecte a Agenda para ver os compromissos.</span>
+            ) : (
+              <>
+                <span>{loading ? "Atualizando..." : visibleEvents.length === 0 ? "Nenhum compromisso restante hoje" : `${visibleEvents.length} compromisso(s) restante(s) hoje`}</span>
+                {!loading && upcomingWeekEvents.length > 0 && (
+                  <span className="google-calendar-week-summary">
+                    {" · Você tem mais compromissos durante a semana "}
+                    <button
+                      type="button"
+                      className="google-calendar-week-toggle"
+                      aria-expanded={weekExpanded}
+                      aria-controls="google-calendar-week-list"
+                      onClick={() => setWeekExpanded((current) => !current)}
+                    >
+                      {weekExpanded ? "Ocultar" : "Exibir"}
+                    </button>
+                  </span>
+                )}
+                {!loading && weekError && <span className="google-calendar-week-error"> · Não foi possível consultar os próximos dias.</span>}
+              </>
             )}
-            {!loading && weekError && <span className="google-calendar-week-error"> · Não foi possível consultar os próximos dias.</span>}
           </small>
-          <button type="button" onClick={() => { void refreshEvents(); }} disabled={loading}>Atualizar</button>
+          {reconnectRequired ? (
+            <button type="button" onClick={() => setSettingsOpen(true)}>Reconectar</button>
+          ) : (
+            <button type="button" onClick={() => { void refreshEvents(); }} disabled={loading}>Atualizar</button>
+          )}
         </div>
       )}
 
@@ -310,12 +337,20 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
             {message && <p className="google-calendar-message" role="status">{message}</p>}
 
             {status.connected ? (
-              <section className="google-calendar-connected-box">
-                <strong>✓ Agenda conectada</strong>
+              <section className={`google-calendar-connected-box ${reconnectRequired ? "is-expired" : ""}`}>
+                <strong>{reconnectRequired ? "Autorização expirada" : "✓ Agenda conectada"}</strong>
                 <span>{status.googleEmail || "Agenda principal do Google"}</span>
-                <p>Os compromissos do dia aparecem automaticamente junto dos Alertas do HUB. O acesso é somente leitura.</p>
+                <p>{reconnectRequired
+                  ? "O Google exige uma nova autorização para ler seus compromissos. A configuração atual será mantida."
+                  : "Os compromissos do dia aparecem automaticamente junto dos Alertas do HUB. O acesso é somente leitura."}</p>
                 <div>
-                  <button type="button" className="google-calendar-primary" disabled={loading} onClick={() => { void refreshEvents(); }}>Atualizar agora</button>
+                  {reconnectRequired ? (
+                    <button type="button" className="google-calendar-primary" disabled={connecting} onClick={() => { void beginAuthorization(); }}>
+                      {connecting ? "Abrindo Google..." : "Reconectar Agenda"}
+                    </button>
+                  ) : (
+                    <button type="button" className="google-calendar-primary" disabled={loading} onClick={() => { void refreshEvents(); }}>Atualizar agora</button>
+                  )}
                   <button type="button" className="google-calendar-danger" disabled={disconnecting} onClick={() => { void disconnect(); }}>{disconnecting ? "Desconectando..." : "Desconectar"}</button>
                 </div>
               </section>
@@ -370,6 +405,9 @@ async function loadCalendarViews() {
   ]);
 
   if (todayResult.status === "rejected") throw todayResult.reason;
+  if (weekResult.status === "rejected" && weekResult.reason instanceof GoogleCalendarApiError && weekResult.reason.code === "google_reconnect_required") {
+    throw weekResult.reason;
+  }
   return {
     today: todayResult.value.events,
     week: weekResult.status === "fulfilled" ? weekResult.value.events : [],

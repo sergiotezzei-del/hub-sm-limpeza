@@ -328,6 +328,11 @@
   font-size: 1.04rem;
 }
 
+.google-calendar-connected-box.is-expired > strong {
+  color: #9a3412;
+}
+
+
 .google-calendar-connected-box > span {
   color: #334155;
   font-weight: 800;
