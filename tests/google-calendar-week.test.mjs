@@ -28,7 +28,7 @@ function compile(source, context) {
   const js = ts.transpileModule(`${source}\nexports.underTest = ${context.exportName};`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
-  vm.runInNewContext(js, { exports, ...context });
+  vm.runInNewContext(js, { URL, exports, ...context });
   return exports.underTest;
 }
 
