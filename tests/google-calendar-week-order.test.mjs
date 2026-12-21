@@ -9,7 +9,7 @@ const calendarPanel = read("src/modules/alerts/GoogleCalendarAlertEnhancer.tsx")
 
 function orderFor(selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`${escaped}\\s*\\{[^}]*\\border:\\s*(-?\\d+)\\s*!important`, "m");
+  const regex = new RegExp(`${escaped}\\s*\\{[^}]*\\s*order:\\s*(-?\\d+)\\s*!important`, "m");
   const match = priorityCss.match(regex);
   assert.ok(match, `No explicit grid order for ${selector}`);
   return Number(match[1]);
