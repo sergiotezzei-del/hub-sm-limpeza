@@ -8,6 +8,7 @@ import {
   type GoogleCalendarEvent,
   type GoogleCalendarStatus,
   loadGoogleCalendarDay,
+  loadGoogleCalendarRange,
   loadGoogleCalendarStatus,
   readGoogleCalendarCallback,
   saveGoogleCalendarOAuthConfig,
@@ -55,6 +56,9 @@ export function GoogleCalendarAlertEnhancer() {
 function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHost: HTMLElement; cardsHost: HTMLElement; headHost: HTMLElement }) {
   const [status, setStatus] = useState<GoogleCalendarStatus>(EMPTY_STATUS);
   const [events, setEvents] = useState<GoogleCalendarEvent[]>([]);
+  const [weekEvents, setWeekEvents] = useState<GoogleCalendarEvent[]>([]);
+  const [weekExpanded, setWeekExpanded] = useState(false);
+  const [weekError, setWeekError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [clientId, setClientId] = useState("");
@@ -66,6 +70,10 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
   const callbackStartedRef = useRef(false);
 
   const visibleEvents = useMemo(() => getRelevantEvents(events), [events]);
+  const upcomingWeekEvents = useMemo(
+    () => getRelevantEvents(weekEvents).sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()),
+    [weekEvents],
+  );
 
   useEffect(() => {
     let active = true;
@@ -82,9 +90,12 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
           if (!active) return;
           setStatus(connectedStatus);
           setMessage("Agenda Google conectada ao HUB.");
-          const day = await loadGoogleCalendarDay();
+          const calendar = await loadCalendarViews();
           if (active) {
-            setEvents(day.events);
+            setEvents(calendar.today);
+            setWeekEvents(calendar.week);
+            setWeekError(calendar.weekFailed);
+            setWeekExpanded(false);
             setLoading(false);
           }
           return;
@@ -99,8 +110,12 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
         if (!active) return;
         setStatus(currentStatus);
         if (currentStatus.connected) {
-          const day = await loadGoogleCalendarDay();
-          if (active) setEvents(day.events);
+          const calendar = await loadCalendarViews();
+          if (active) {
+            setEvents(calendar.today);
+            setWeekEvents(calendar.week);
+            setWeekError(calendar.weekFailed);
+          }
         }
       } catch (error) {
         if (active) setMessage(getErrorMessage(error));
@@ -135,10 +150,16 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
       setStatus(currentStatus);
       if (!currentStatus.connected) {
         setEvents([]);
+        setWeekEvents([]);
+        setWeekError(false);
+        setWeekExpanded(false);
         return;
       }
-      const day = await loadGoogleCalendarDay();
-      setEvents(day.events);
+      const calendar = await loadCalendarViews();
+      setEvents(calendar.today);
+      setWeekEvents(calendar.week);
+      setWeekError(calendar.weekFailed);
+      if (calendar.week.length === 0) setWeekExpanded(false);
     } catch (error) {
       setMessage(getErrorMessage(error));
     } finally {
@@ -187,6 +208,9 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
       const nextStatus = await disconnectGoogleCalendar();
       setStatus(nextStatus);
       setEvents([]);
+      setWeekEvents([]);
+      setWeekExpanded(false);
+      setWeekError(false);
       setMessage("Agenda Google desconectada.");
     } catch (error) {
       setMessage(getErrorMessage(error));
@@ -208,9 +232,47 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
         <div className="google-calendar-day-strip">
           <span>📅</span>
           <strong>Google Agenda</strong>
-          <small>{loading ? "Atualizando..." : visibleEvents.length === 0 ? "Nenhum compromisso restante hoje" : `${visibleEvents.length} compromisso(s) restante(s) hoje`}</small>
+          <small>
+            <span>{loading ? "Atualizando..." : visibleEvents.length === 0 ? "Nenhum compromisso restante hoje" : `${visibleEvents.length} compromisso(s) restante(s) hoje`}</span>
+            {!loading && upcomingWeekEvents.length > 0 && (
+              <span className="google-calendar-week-summary">
+                {" · Você tem mais compromissos durante a semana "}
+                <button
+                  type="button"
+                  className="google-calendar-week-toggle"
+                  aria-expanded={weekExpanded}
+                  aria-controls="google-calendar-week-list"
+                  onClick={() => setWeekExpanded((current) => !current)}
+                >
+                  {weekExpanded ? "Ocultar" : "Exibir"}
+                </button>
+              </span>
+            )}
+            {!loading && weekError && <span className="google-calendar-week-error"> · Não foi possível consultar os próximos dias.</span>}
+          </small>
           <button type="button" onClick={() => { void refreshEvents(); }} disabled={loading}>Atualizar</button>
         </div>
+      )}
+
+      {status.connected && weekExpanded && upcomingWeekEvents.length > 0 && (
+        <section className="google-calendar-week-list" id="google-calendar-week-list" aria-label="Compromissos dos próximos dias">
+          <strong>Próximos compromissos da semana</strong>
+          {upcomingWeekEvents.map((calendarEvent) => (
+            <article className="google-calendar-week-item" key={`week-${calendarEvent.id}`}>
+              <div className="google-calendar-week-item-date">
+                <strong>{formatWeekDate(calendarEvent)}</strong>
+                <span>{calendarEvent.allDay ? "Dia inteiro" : formatCalendarEventRange(calendarEvent)}</span>
+              </div>
+              <div className="google-calendar-week-item-details">
+                <strong>{calendarEvent.title}</strong>
+                {calendarEvent.location && <small>{calendarEvent.location}</small>}
+              </div>
+              {calendarEvent.htmlLink && (
+                <a href={calendarEvent.htmlLink} target="_blank" rel="noopener noreferrer">Abrir Agenda</a>
+              )}
+            </article>
+          ))}
+        </section>
       )}
 
       {visibleEvents.map((calendarEvent) => (
@@ -298,6 +360,39 @@ function GoogleCalendarAlertPanel({ panelHost, cardsHost, headHost }: { panelHos
       )}
     </>
   );
+}
+
+async function loadCalendarViews() {
+  const range = getRemainingWeekRange();
+  const [todayResult, weekResult] = await Promise.allSettled([
+    loadGoogleCalendarDay(),
+    range ? loadGoogleCalendarRange(range.start, range.end) : Promise.resolve({ events: [] as GoogleCalendarEvent[] }),
+  ]);
+
+  if (todayResult.status === "rejected") throw todayResult.reason;
+  return {
+    today: todayResult.value.events,
+    week: weekResult.status === "fulfilled" ? weekResult.value.events : [],
+    weekFailed: Boolean(range && weekResult.status === "rejected"),
+  };
+}
+
+// Segunda a domingo: consulta apenas de amanhã até domingo, sem repetir os alertas de hoje.
+function getRemainingWeekRange() {
+  const today = new Date();
+  const daysUntilSunday = (7 - (today.getDay() || 7));
+  if (daysUntilSunday === 0) return null;
+  const toIso = (offset: number) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, 12);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  return { start: toIso(1), end: toIso(daysUntilSunday) };
+}
+
+function formatWeekDate(event: GoogleCalendarEvent) {
+  const date = new Date(event.allDay ? `${event.start}T12:00:00` : event.start);
+  if (Number.isNaN(date.getTime())) return "Data não informada";
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).format(date);
 }
 
 function getRelevantEvents(events: GoogleCalendarEvent[]) {
