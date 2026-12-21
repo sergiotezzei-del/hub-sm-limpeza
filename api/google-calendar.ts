@@ -66,10 +66,15 @@ export default {
         if (action === "status") return jsonResponse(200, await getStatus(token));
         if (action === "events") {
           const date = url.searchParams.get("date") ?? "";
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-            throw new ApiError(400, "invalid_date", "Data inválida para consultar a Agenda Google.");
+          const endDate = url.searchParams.get("endDate") ?? date;
+          const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+          const startMs = Date.parse(`${date}T00:00:00Z`);
+          const endMs = Date.parse(`${endDate}T00:00:00Z`);
+          const days = (endMs - startMs) / 86_400_000;
+          if (!datePattern.test(date) || !datePattern.test(endDate) || !Number.isInteger(days) || days < 0 || days > 6) {
+            throw new ApiError(400, "invalid_date", "Intervalo inválido para consultar a Agenda Google (máximo de 7 dias).");
           }
-          return jsonResponse(200, await getEvents(token, date));
+          return jsonResponse(200, await getEvents(token, date, endDate));
         }
         throw new ApiError(404, "unknown_action", "Ação da Agenda Google não encontrada.");
       }
@@ -422,14 +427,14 @@ async function refreshGoogleAccessToken(credentials: GoogleCalendarCredentials) 
   return data.access_token;
 }
 
-async function getEvents(token: string, date: string) {
+async function getEvents(token: string, date: string, endDate = date) {
   const credentials = await getCredentials(token);
   const accessToken = await refreshGoogleAccessToken(credentials);
   const calendarId = credentials.calendar_id || "primary";
   const events: GoogleEvent[] = [];
   let pageToken = "";
   const timeMin = `${date}T00:00:00${SAO_PAULO_OFFSET}`;
-  const timeMax = `${addDaysIso(date, 1)}T00:00:00${SAO_PAULO_OFFSET}`;
+  const timeMax = `${addDaysIso(endDate, 1)}T00:00:00${SAO_PAULO_OFFSET}`;
 
   for (let page = 0; page < 3; page += 1) {
     const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`);
