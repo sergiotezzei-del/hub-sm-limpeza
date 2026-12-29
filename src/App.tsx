@@ -75,6 +75,8 @@ const ServiceRequestsScreen = lazy(() => import("./modules/service-requests/Serv
 const AuditorioScreen = lazy(() => import("./modules/auditorio/AuditorioFeature").then((module) => ({ default: module.AuditorioFeature })));
 const IntelbrasAlarmScreen = lazy(() => import("./modules/security/intelbras/AlarmScreen").then((module) => ({ default: module.AlarmScreen })));
 
+const RoletaBotFeature = lazy(() => import("./modules/roleta-bot/RoletaBotFeature").then((module) => ({ default: module.RoletaBotFeature })));
+
 type View =
   | "login"
   | "employee"
@@ -85,6 +87,7 @@ type View =
   | "admin"
   | "tasks-board"
   | "marketing"
+  | "roleta-bot"
   | "auditorio"
   | "service-requests"
   | "cleaning-dashboard"
@@ -637,6 +640,11 @@ function App() {
 
   function hasAnyCurrentPermission(permissions: UserPermission[]) {
     return permissions.some((permission) => hasCurrentPermission(permission));
+  }
+
+  function openRoletaBot() {
+    if (!currentManagedUser || currentManagedUser.id !== "tezzei" || !currentManagedUser.active) { setNotice("Acesso ao Roleta Bot não autorizado."); return; }
+    setNotice(""); setView("roleta-bot");
   }
 
   function openMarketing() {
@@ -1957,6 +1965,7 @@ function App() {
           onOpenSecurity={openSecurityMenu}
           onOpenMarketing={openMarketing}
           onOpenAuditorio={openAuditorio}
+          onOpenRoletaBot={openRoletaBot}
           marketingAttention={marketingSummary.newCount + marketingSummary.urgencyCount + marketingSummary.unreadCount + marketingSummary.queueOverrideCount + marketingSummary.managerReviewCount > 0}
           onProfilePhotoChange={handleCurrentUserPhoto}
         />
@@ -2108,8 +2117,15 @@ function App() {
           onOpenHubAdministration={openHubAdministrationMenu}
           onOpenMarketing={openMarketing}
           onOpenAuditorio={openAuditorio}
+          onOpenRoletaBot={openRoletaBot}
           marketingAttention={marketingSummary.newCount + marketingSummary.urgencyCount + marketingSummary.unreadCount + marketingSummary.queueOverrideCount + marketingSummary.managerReviewCount > 0}
         />
+      )}
+
+      {view === "roleta-bot" && currentManagedUser?.id === "tezzei" && currentManagedUser.active && (
+        <Suspense fallback={<section className="screen"><p>Carregando Roleta Bot…</p></section>}>
+          <RoletaBotFeature key={currentUser} currentUser={currentManagedUser} onBack={goToMainMenu} onLogout={goToLogin} />
+        </Suspense>
       )}
 
       {view === "tasks-board" && (
@@ -2426,7 +2442,7 @@ function App() {
         />
       )}
 
-      {currentUser && view !== "login" && view !== getCurrentHomeView() && (
+      {currentUser && view !== "login" && view !== "roleta-bot" && view !== getCurrentHomeView() && (
         <button className="global-main-menu-button" type="button" onClick={goToMainMenu} aria-label="Voltar ao menu principal" title="Voltar ao menu principal">
           <span className="global-main-menu-icon" aria-hidden="true">☰</span>
           <span>Menu principal</span>
@@ -3127,7 +3143,7 @@ function AccessDeniedScreen({ onBack, onLogout }: { onBack: () => void; onLogout
   );
 }
 
-function UserSectorHomeScreen({ user, permissions, notice, onLogout, onOpenCleaningDashboard, onOpenStockExit, onOpenCopaCafe, onOpenMaintenance, onOpenAssetsMaterials, onOpenHubAdministration, onOpenSecurity, onOpenMarketing, onOpenAuditorio, marketingAttention, onProfilePhotoChange }: { user: ManagedUser; permissions: UserPermission[]; notice: string; onLogout: () => void; onOpenCleaningDashboard: () => void; onOpenStockExit: () => void; onOpenCopaCafe: () => void; onOpenMaintenance: () => void; onOpenAssetsMaterials: () => void; onOpenHubAdministration: () => void; onOpenSecurity: () => void; onOpenMarketing: () => void; onOpenAuditorio: () => void; marketingAttention: boolean; onProfilePhotoChange: (file: File | null) => void | Promise<void> }) {
+function UserSectorHomeScreen({ user, permissions, notice, onLogout, onOpenCleaningDashboard, onOpenStockExit, onOpenCopaCafe, onOpenMaintenance, onOpenAssetsMaterials, onOpenHubAdministration, onOpenSecurity, onOpenMarketing, onOpenAuditorio, onOpenRoletaBot, marketingAttention, onProfilePhotoChange }: { user: ManagedUser; permissions: UserPermission[]; notice: string; onLogout: () => void; onOpenCleaningDashboard: () => void; onOpenStockExit: () => void; onOpenCopaCafe: () => void; onOpenMaintenance: () => void; onOpenAssetsMaterials: () => void; onOpenHubAdministration: () => void; onOpenSecurity: () => void; onOpenMarketing: () => void; onOpenAuditorio: () => void; onOpenRoletaBot: () => void; marketingAttention: boolean; onProfilePhotoChange: (file: File | null) => void | Promise<void> }) {
   const canCleaning = permissions.includes("limpeza") || permissions.includes("saida-estoque");
   const operationCards: SectorModuleCard[] = [
     { key: "limpeza", title: "Limpeza", detail: "Rotinas, produtos, pedidos e histórico da equipe.", enabled: canCleaning, onClick: permissions.includes("limpeza") ? onOpenCleaningDashboard : onOpenStockExit, icon: "cleaning" },
@@ -3136,6 +3152,7 @@ function UserSectorHomeScreen({ user, permissions, notice, onLogout, onOpenClean
     { key: "manutencao", title: "Manutenção", detail: "Chamados, obras, fornecedores e pendências prediais.", enabled: permissions.includes("manutencao"), onClick: onOpenMaintenance, icon: "settings" },
   ];
   const managementCards: SectorModuleCard[] = [
+    { key: "roleta-bot", title: "ROLETA BOT", detail: "Distribuição sequencial de clientes e histórico de transferências.", enabled: user.id === "tezzei" && user.active, onClick: onOpenRoletaBot, icon: "users" },
     { key: "marketing", title: "Marketing", detail: "Pedidos de Vendas, agenda, fila de produção e aprovações.", enabled: permissions.includes("marketing"), onClick: onOpenMarketing, attention: marketingAttention ? "Precisa de atenção" : undefined, icon: "camera" },
     { key: "auditorio", title: "Auditório", detail: "Calendário, solicitações e reservas do auditório.", enabled: permissions.includes("auditorio") || permissions.includes("painel-admin"), onClick: onOpenAuditorio, icon: "calendar" },
     { key: "bens-materiais", title: "Bens e Materiais", detail: "Patrimônio, alocações, ferramentas e suprimentos.", enabled: permissions.includes("estoque") || permissions.includes("patrimonio"), onClick: onOpenAssetsMaterials, icon: "stock" },
@@ -3179,7 +3196,7 @@ function UserSectorHomeScreen({ user, permissions, notice, onLogout, onOpenClean
   );
 }
 
-function AdminSectorHomeScreen({ user, notice, newOrdersCount, onlineEnabled, permissions, onLogout, onProfilePhotoChange, onOpenCleaningDashboard, onOpenCopaCafe, onOpenSecurity, onOpenMaintenance, onOpenTasks, onOpenServiceRequests, onOpenAssetsMaterials, onOpenHubAdministration, onOpenMarketing, onOpenAuditorio, marketingAttention }: { user: ManagedUser; notice: string; newOrdersCount: number; onlineEnabled: boolean; permissions: UserPermission[]; onLogout: () => void; onProfilePhotoChange: (file: File | null) => void | Promise<void>; onOpenCleaningDashboard: () => void; onOpenCopaCafe: () => void; onOpenSecurity: () => void; onOpenMaintenance: () => void; onOpenTasks: () => void; onOpenServiceRequests: () => void; onOpenAssetsMaterials: () => void; onOpenHubAdministration: () => void; onOpenMarketing: () => void; onOpenAuditorio: () => void; marketingAttention: boolean }) {
+function AdminSectorHomeScreen({ user, notice, newOrdersCount, onlineEnabled, permissions, onLogout, onProfilePhotoChange, onOpenCleaningDashboard, onOpenCopaCafe, onOpenSecurity, onOpenMaintenance, onOpenTasks, onOpenServiceRequests, onOpenAssetsMaterials, onOpenHubAdministration, onOpenMarketing, onOpenAuditorio, onOpenRoletaBot, marketingAttention }: { user: ManagedUser; notice: string; newOrdersCount: number; onlineEnabled: boolean; permissions: UserPermission[]; onLogout: () => void; onProfilePhotoChange: (file: File | null) => void | Promise<void>; onOpenCleaningDashboard: () => void; onOpenCopaCafe: () => void; onOpenSecurity: () => void; onOpenMaintenance: () => void; onOpenTasks: () => void; onOpenServiceRequests: () => void; onOpenAssetsMaterials: () => void; onOpenHubAdministration: () => void; onOpenMarketing: () => void; onOpenAuditorio: () => void; onOpenRoletaBot: () => void; marketingAttention: boolean }) {
   const operationCards: SectorModuleCard[] = [
     { key: "limpeza", title: "Limpeza", detail: "Rotinas, produtos, pedidos e histórico da equipe.", enabled: permissions.includes("limpeza"), onClick: onOpenCleaningDashboard, icon: "cleaning" },
     { key: "copa-cafe", title: "Copa & Café", detail: "Café, água, bebidas e insumos da copa.", enabled: permissions.includes("cafe") || permissions.includes("agua"), onClick: onOpenCopaCafe, icon: "coffee" },
@@ -3187,6 +3204,7 @@ function AdminSectorHomeScreen({ user, notice, newOrdersCount, onlineEnabled, pe
     { key: "manutencao", title: "Manutenção", detail: "Chamados, obras, fornecedores e pendências prediais.", enabled: permissions.includes("manutencao"), onClick: onOpenMaintenance, icon: "settings" },
   ];
   const managementCards: SectorModuleCard[] = [
+    { key: "roleta-bot", title: "ROLETA BOT", detail: "Distribuição sequencial de clientes e histórico de transferências.", enabled: user.id === "tezzei" && user.active, onClick: onOpenRoletaBot, icon: "users" },
     { key: "marketing", title: "Marketing", detail: "Pedidos de Vendas, agenda, fila de produção e aprovações.", enabled: permissions.includes("marketing"), onClick: onOpenMarketing, attention: marketingAttention ? "Precisa de atenção" : undefined, icon: "camera" },
     { key: "auditorio", title: "Auditório", detail: "Agenda, solicitações pendentes, aprovações e histórico de uso.", enabled: permissions.includes("auditorio") || permissions.includes("painel-admin"), onClick: onOpenAuditorio, icon: "calendar" },
     { key: "chamados", title: "Chamados", detail: "Solicitações internas, atendimento e histórico.", enabled: permissions.includes("chamados"), onClick: onOpenServiceRequests, icon: "reports" },
