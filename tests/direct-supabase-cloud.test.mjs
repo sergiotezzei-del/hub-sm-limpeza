@@ -302,3 +302,14 @@ test("public adapters use the shared cloud bootstrap and never require a same-or
   assert.ok(routes.some((route) => route.source === "/marketing/pedido"));
   assert.equal(read(".vercelignore").split(/\r?\n/).includes("api/"), false);
 });
+
+// The module must reuse HUB Auth without adding a login/session side effect.
+test("Roleta adds no authentication step to HUB login or Marketing", async () => {
+  for (const id of ["tezzei", "operator"]) {
+    const s = login({ id });
+    await s.run();
+    assert.equal(s.state.CurrentUser, id);
+    assert.equal(s.state.MarketingSessionToken, "synthetic-marketing");
+    assert.deepEqual(s.calls, id === "tezzei" ? ["admin", "marketing"] : ["signOut", "marketing"]);
+  }
+});
