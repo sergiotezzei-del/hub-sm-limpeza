@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SantaMariaBrand } from "../../components/SantaMariaBrand";
 import type { ManagedUser } from "../../types";
 import { applyRoletaOperation, loadRoletaDashboard, RoletaError, roletaErrorMessage } from "./roletaBotService";
-import { CATEGORY_LABELS, ROLETA_CATEGORIES, formatRoletaDate } from "./roletaBotTypes";
+import { CATEGORY_LABELS, formatRoletaDate } from "./roletaBotTypes";
 import type { RoletaCategoryId, RoletaDashboard, RoletaOperation } from "./roletaBotTypes";
 import "./roletaBot.css";
 
@@ -14,7 +14,6 @@ function readPending(userId: string): RoletaOperation | null {
 
 export function RoletaBotFeature({ currentUser, onBack, onLogout }: Props) {
   const canAccess = currentUser.active && currentUser.id === "tezzei";
-  const [categoryId, setCategoryId] = useState<RoletaCategoryId>("locacao");
   const [dashboard, setDashboard] = useState<RoletaDashboard | null>(null);
   const [pending, setPending] = useState<RoletaOperation | null>(() => readPending(currentUser.id));
   const [busy, setBusy] = useState(false);
@@ -113,13 +112,41 @@ export function RoletaBotFeature({ currentUser, onBack, onLogout }: Props) {
     finally { lock.current = false; if (alive.current) setBusy(false); }
   }
 
-  const category = dashboard?.categories.find((item) => item.id === categoryId);
-  const brokers = dashboard?.brokers.filter((item) => item.categoryId === categoryId) || [];
-  const next = brokers.find((item) => item.id === category?.nextBrokerId);
+
   const disabled = busy || Boolean(pending) || !fresh;
-  const operate = (action: RoletaOperation["action"], brokerId: string) => {
+  const operate = (categoryId: RoletaCategoryId, action: RoletaOperation["action"], brokerId: string) => {
+    const category = dashboard?.categories.find((item) => item.id === categoryId);
     if (disabled || !category) return;
     void submit({ operationId: crypto.randomUUID(), categoryId, expectedRevision: category.revision, action, brokerId });
+  };
+
+  // Cada fila tem seu painel e a lista de corretores imediatamente abaixo.
+  // Renderizar ambas não altera a ordem ou as regras validadas pelo Supabase.
+  const renderQueue = (id: RoletaCategoryId) => {
+    const category = dashboard?.categories.find((item) => item.id === id);
+    const brokers = dashboard?.brokers.filter((item) => item.categoryId === id) || [];
+    const next = brokers.find((item) => item.id === category?.nextBrokerId);
+
+    return <section key={id} className="roleta-category-card" data-category={id} aria-label={CATEGORY_LABELS[id]}>
+      <section className="roleta-next">
+        <p className="eyebrow">{CATEGORY_LABELS[id]}</p>
+        <h2>PRÓXIMO A RECEBER O BOT</h2>
+        <strong className="roleta-next-name">{next?.name || "Todos pausados"}</strong>
+        {!next && <p>{id === "locacao_10k" ? "Ramzy está pausado. Esta categoria está bloqueada, sem redirecionamento." : "Despause um corretor para liberar esta categoria."}</p>}
+        <button type="button" className="primary-button" disabled={disabled || !next} onClick={() => next && operate(id, "transferencia", next.id)}>{busy ? "Aguarde…" : "Confirmar transferência"}</button>
+        <p className="roleta-help">{id === "locacao_10k" ? "Exclusivo de Ramzy. Não altera as outras filas." : id === "locacao" ? "Até R$ 10.000, inclusive. Acima desse valor, use +10K." : "Ordem fixa; a fila avança somente após a confirmação."}</p>
+        <button type="button" className="ghost-button" disabled={busy || Boolean(pending)} onClick={() => void refresh()}>Atualizar fila</button>
+      </section>
+      <section className="roleta-brokers">
+        <h2>Ordem dos corretores</h2>
+        <ol>
+          {brokers.map((broker) => <li key={broker.id} className={broker.id === next?.id ? "is-next" : ""}>
+            <div><strong>{broker.position}. {broker.name}</strong><span>{broker.paused ? "Pausado" : broker.id === next?.id ? "Ativo • próximo" : "Ativo"}</span></div>
+            <button type="button" className="ghost-button" aria-label={(broker.paused ? "Despausar " : "Pausar ") + broker.name} disabled={disabled} onClick={() => operate(id, broker.paused ? "despausa" : "pausa", broker.id)}>{broker.paused ? "Despausar" : "Pausar"}</button>
+          </li>)}
+        </ol>
+      </section>
+    </section>;
   };
 
   return <section className="screen roleta-bot">
@@ -132,34 +159,14 @@ export function RoletaBotFeature({ currentUser, onBack, onLogout }: Props) {
       {error && <p className="roleta-error" role="alert">{error}</p>}
       {notice && <p className="notice-message" role="status">{notice}</p>}
       {pending && <div className="roleta-recovery" role="status"><p>Há uma operação com resultado pendente de confirmação. Verifique antes de registrar outra transferência.</p><button type="button" className="secondary-button" disabled={busy} onClick={() => void submit(pending)}>Verificar operação</button></div>}
-      <div className="roleta-tabs" role="tablist" aria-label="Categoria da distribuição" onKeyDown={(event) => {
-        if (busy || pending || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-        event.preventDefault();
-        const index = ROLETA_CATEGORIES.indexOf(categoryId);
-        const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? 2 : (index + (event.key === "ArrowRight" ? 1 : 2)) % 3;
-        const id = ROLETA_CATEGORIES[nextIndex];
-        setCategoryId(id);
-        document.getElementById(`roleta-tab-${id}`)?.focus();
-      }}>
-        {ROLETA_CATEGORIES.map((id) => <button key={id} type="button" role="tab" id={`roleta-tab-${id}`} aria-controls="roleta-category" aria-selected={categoryId === id} disabled={busy || Boolean(pending)} onClick={() => setCategoryId(id)}>{id === "locacao" ? "Locação" : id === "vendas" ? "Vendas" : "+10K"}</button>)}
-      </div>
       {!dashboard ? <section className="empty-state"><p>{error || pending ? "Nenhuma operação disponível." : "Carregando a fila segura…"}</p>{!pending && <button type="button" className="ghost-button" onClick={() => void refresh()}>Atualizar</button>}</section> : <>
-        <section id="roleta-category" role="tabpanel" aria-labelledby={`roleta-tab-${categoryId}`} className="roleta-grid" aria-busy={busy}>
-          <section className="roleta-next">
-            <p className="eyebrow">{CATEGORY_LABELS[categoryId]}</p><h2>PRÓXIMO A RECEBER O BOT</h2>
-            <strong className="roleta-next-name">{next?.name || "Todos pausados"}</strong>
-            {!next && <p>{categoryId === "locacao_10k" ? "Ramzy está pausado. Esta categoria está bloqueada, sem redirecionamento." : "Despause um corretor para liberar esta categoria."}</p>}
-            <button type="button" className="primary-button" disabled={disabled || !next} onClick={() => next && operate("transferencia", next.id)}>{busy ? "Aguarde…" : "Confirmar transferência"}</button>
-            <p className="roleta-help">{categoryId === "locacao_10k" ? "Exclusivo de Ramzy. Não altera as outras filas." : categoryId === "locacao" ? "Até R$ 10.000, inclusive. Acima desse valor, use +10K." : "Ordem fixa; a fila avança somente após a confirmação."}</p>
-            <button type="button" className="ghost-button" disabled={busy || Boolean(pending)} onClick={() => void refresh()}>Atualizar fila</button>
-          </section>
-          <section className="roleta-brokers"><h2>Ordem dos corretores</h2><ol>
-            {brokers.map((broker) => <li key={broker.id} className={broker.id === next?.id ? "is-next" : ""}>
-              <div><strong>{broker.position}. {broker.name}</strong><span>{broker.paused ? "Pausado" : broker.id === next?.id ? "Ativo • próximo" : "Ativo"}</span></div>
-              <button type="button" className="ghost-button" aria-label={`${broker.paused ? "Despausar" : "Pausar"} ${broker.name}`} disabled={disabled} onClick={() => operate(broker.paused ? "despausa" : "pausa", broker.id)}>{broker.paused ? "Despausar" : "Pausar"}</button>
-            </li>)}
-          </ol></section>
-        </section>
+        <div className="roleta-overview" aria-label="Roletas de Locação e Vendas" aria-busy={busy}>
+          {renderQueue("locacao")}
+          {renderQueue("vendas")}
+        </div>
+        <div className="roleta-special" aria-busy={busy}>
+          {renderQueue("locacao_10k")}
+        </div>
         <section className="roleta-history"><h2>Histórico</h2><p className="roleta-help">Todas as categorias • mais recentes primeiro • horário de São Paulo</p>
           {!dashboard.history.length ? <p>Nenhuma operação registrada.</p> : <ol>{dashboard.history.map((event) => <li key={event.id}>
             <div><strong>{event.brokerName} • {event.action === "transferencia" ? "Transferência" : event.action === "pausa" ? "Pausa" : "Despausa"}</strong><span>{CATEGORY_LABELS[event.categoryId]} • {event.actorName}</span></div>
