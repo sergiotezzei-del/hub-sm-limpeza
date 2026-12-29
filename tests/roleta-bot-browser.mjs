@@ -186,7 +186,7 @@ try{
  pass('non-Tezzei profile, including generic admin/legacy permission, never exposes Roleta');
  s=await scenario({roletaDenied:true});await s.page.getByRole('button',{name:/ROLETA BOT/}).click();
  await s.page.getByRole('alert').getByText(/Acesso exclusivo do Tezzei/).waitFor();
- assert.equal(await rental.getByRole('button',{name:'Confirmar transferência',exact:true}).count(),0);
+ assert.equal(await s.page.getByRole('button',{name:'Confirmar transferência',exact:true}).count(),0);
  assert.equal(s.f.requests.filter(r=>r.name==='roleta_bot_apply').length,0);
  pass('missing server binding fails closed without enabling operations');await s.ctx.close();
  console.log('BROWSER_CHECKS='+checks+'; REMOTE_REQUESTS_FORWARDED=0; REAL_LOGINS=0; CLOUD_WRITES=0');
