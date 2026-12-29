@@ -8,10 +8,9 @@
 .roleta-bot .roleta-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .roleta-bot .roleta-actions button, .roleta-bot .ghost-button { width: auto; min-height: 36px; padding: .45rem .7rem; font-size: .8rem; }
 .roleta-bot .roleta-help { color: #596578; font-size: .82rem; line-height: 1.5; }
-.roleta-tabs { display: flex; gap: .4rem; padding: .3rem; border: 1px solid var(--roleta-border); border-radius: 10px; background: #f8fafc; }
-.roleta-tabs button { flex: 1; border: 0; border-radius: 7px; padding: .65rem; background: transparent; color: #334155; font-weight: 700; }
-.roleta-tabs button[aria-selected="true"] { background: #fff1e6; color: #9a3412; box-shadow: 0 1px 3px #0001; }
-.roleta-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
+.roleta-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.roleta-category-card { display: grid; gap: .75rem; min-width: 0; align-content: start; }
+.roleta-special { width: calc((100% - 1rem) / 2); margin-top: 1rem; }
 .roleta-next, .roleta-brokers, .roleta-history { padding: 1rem; border: 1px solid var(--roleta-border); border-radius: 12px; background: #fff; min-width: 0; }
 .roleta-next { background: linear-gradient(130deg, #fff7ed, #fff); border-color: #fed7aa; }
 .roleta-bot .roleta-next-name { display: block; font-size: clamp(1.5rem, 5vw, 2.2rem); line-height: 1.15; margin: .9rem 0 1.2rem; overflow-wrap: anywhere; }
@@ -27,8 +26,11 @@
 .roleta-history { margin-top: 1rem; }
 .roleta-history time { flex-shrink: 0; }
 .roleta-error, .roleta-recovery { padding: .8rem; border-radius: 8px; border: 1px solid #fecaca; background: #fff1f2; color: #991b1b; font-size: .85rem; }
+@media (max-width: 900px) {
+  .roleta-overview { grid-template-columns: minmax(0, 1fr); }
+  .roleta-special { width: 100%; }
+}
 @media (max-width: 640px) {
-  .roleta-grid { grid-template-columns: minmax(0, 1fr); }
   .roleta-history li { align-items: start; flex-direction: column; gap: .35rem; }
   .roleta-bot .top-bar { flex-wrap: wrap; gap: .75rem; }
 }
